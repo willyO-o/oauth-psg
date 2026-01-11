@@ -1,0 +1,35 @@
+FROM node:20 as build
+
+WORKDIR /app
+
+COPY package*.json .
+
+RUN npm install
+
+COPY . .
+
+RUN npm run build
+
+# FROM node:20 as prod-serve
+
+# WORKDIR /app
+
+# COPY --from=build /app/dist ./dist
+
+# RUN npm install -g serve
+
+# CMD ["serve", "-s", "dist"]
+
+FROM nginx:alpine as production
+
+COPY --from=build --chown=nginx:nginx --chmod=755 /app/dist /usr/share/nginx/html
+
+RUN chown -R nginx:nginx /var/cache/nginx
+
+RUN chown -R nginx:nginx /run
+
+EXPOSE 80
+
+USER nginx
+
+CMD ["nginx", "-g", "daemon off;"]

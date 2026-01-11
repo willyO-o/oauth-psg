@@ -1,0 +1,31 @@
+FROM node:20-alpine as contructor
+
+WORKDIR /app
+
+COPY package*.json .
+
+RUN npm install
+# RUN npm install --production
+# RUN npm install --ci
+
+COPY . .
+
+# RUN npm run test
+
+RUN npm run build
+
+FROM node:20-alpine as production
+
+WORKDIR /app
+
+COPY --from=contructor --chown=node:node --chmod=775 /app/package*.json ./
+
+RUN npm install --production
+
+# RUN useradd -m node && groupadd -r node && usermod -a -G node node
+
+COPY --from=contructor --chown=node:node --chmod=775 /app/dist ./dist
+
+USER node
+
+CMD ["node", "dist/main"]

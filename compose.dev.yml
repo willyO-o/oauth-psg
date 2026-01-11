@@ -1,0 +1,63 @@
+services:
+  backend-oauth:
+    build:
+      context: ./backend-psg
+      dockerfile: Dockerfile.dev
+    container_name: backend-oauth-dev
+    image: backend-oauth-dev:20250109
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend-psg:/app
+      - /app/node_modules
+    networks:
+      - oauth-dev
+      - db_network
+
+  frontend-oauth:
+    build:
+      context: ./front-psg
+      dockerfile: Dockerfile.dev
+    container_name: frontend-oauth-dev
+    image: frontend-oauth-dev:20250109
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./front-psg:/app
+      - /app/node_modules
+    networks:
+      - oauth-dev
+    depends_on:
+      - backend-oauth
+
+  keycloak-oauth:
+    build:
+      context: ./keycloack
+      dockerfile: Dockerfile.dev
+    container_name: keycloak-oauth-dev
+    image: keycloak-oauth-dev:20250109
+    environment:
+      - KEYCLOAK_ADMIN=admin
+      - KEYCLOAK_ADMIN_PASSWORD=admin
+      - DB_VENDOR=mysql
+      - DB_ADDR=mariadb-upea
+      - DB_PORT=3306
+      - DB_DATABASE=db_keycloak
+      - DB_USER=us_keycloak
+      - DB_PASSWORD=us_keycloak
+    volumes:
+      - ./keycloack/provider:/opt/keycloak/providers
+      - ./keycloack/themes:/opt/keycloak/themes
+    ports:
+      - "8080:8080"
+    networks:
+      - oauth-dev
+      - db_network
+
+
+networks:
+  oauth-dev:
+    driver: bridge
+    name: oauth-dev
+  db_network:
+    external: true

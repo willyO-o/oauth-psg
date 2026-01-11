@@ -1,0 +1,12 @@
+FROM quay.io/keycloak/keycloak:22.0.0 as builder
+
+# RUN /opt/keycloak/bin/kc.sh build --optimized
+RUN /opt/keycloak/bin/kc.sh build
+
+FROM quay.io/keycloak/keycloak:22.0.0
+
+COPY --from=builder --chown=keycloak:keycloak --chmod=755 /opt/keycloak/ /opt/keycloak/
+
+USER keycloak
+
+CMD [ "start", "--optimized" ]

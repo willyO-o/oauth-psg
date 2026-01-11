@@ -1,0 +1,15 @@
+FROM node:20
+
+# run que instale dependencias y librerias necesarias
+
+WORKDIR /app
+
+RUN npm install @nestjs/cli -g
+
+COPY package*.json .
+
+RUN npm install
+
+COPY . .
+
+CMD ["npm", "run", "start:dev"]

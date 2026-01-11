@@ -1,0 +1,84 @@
+services:
+  backend-oauth:
+    build:
+      context: ./backend-psg
+      dockerfile: Dockerfile.prod
+    container_name: backend-oauth-prod
+    image: backend-oauth-prod:20250109
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend-psg:/app
+      - /app/node_modules
+    networks:
+      - oauth-dev
+      - db_network
+
+  frontend-oauth:
+    build:
+      context: ./front-psg
+      dockerfile: Dockerfile.prod
+    container_name: frontend-oauth-prod
+    image: frontend-oauth-prod:20250109
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./front-psg:/app
+      - /app/node_modules
+    networks:
+      - oauth-dev
+    depends_on:
+      - backend-oauth
+
+  keycloak-oauth:
+    build:
+      context: ./keycloack
+      dockerfile: Dockerfile.prod
+    container_name: keycloak-oauth-prod
+    image: keycloak-oauth-prod:20250109
+    environment:
+      - KEYCLOAK_ADMIN=admin
+      - KEYCLOAK_ADMIN_PASSWORD=admin
+      - DB_VENDOR=mysql
+      - DB_ADDR=mariadb-upea
+      - DB_PORT=3306
+      - DB_DATABASE=db_keycloak
+      - DB_USER=us_keycloak
+      - DB_PASSWORD=us_keycloak
+      # varaible para el host
+      - KC_HTTP_HOST=0.0.0.0
+      - KC_HOSTNAME_STRICT=false
+      # DESACTIVAR EL SSL
+      - KC_HTTP_ENABLED=true
+      - PROXY_ADDRESS_FORWARDING=true
+    volumes:
+      - ./keycloack/provider:/opt/keycloak/providers
+      - ./keycloack/themes:/opt/keycloak/themes
+    ports:
+      - "8080:8080"
+    networks:
+      - oauth-dev
+      - db_network
+
+  nginx-oauth:
+    image: nginx:latest
+    container_name: nginx-oauth-prod
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./nginx/conf.d:/etc/nginx/conf.d
+      - ./nginx/sites-available:/etc/nginx/sites-available
+      # - ./nginx/sites-enabled:/etc/nginx/sites-enabled
+    # ejecutar un comando antes de iniciar el contenedor "mkdir /etc/nginx/sites-enabled"
+    command: /bin/bash -c "mkdir -p /etc/nginx/sites-enabled && nginx -g 'daemon off;'"
+    networks:
+      - oauth-dev
+
+
+networks:
+  oauth-dev:
+    driver: bridge
+    name: oauth-dev
+  db_network:
+    external: true
