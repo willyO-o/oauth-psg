@@ -1,5 +1,5 @@
 import axios from "axios";
-import keycloak from "./keycloackService";
+import keycloak from "./keycloakService";
 
 const axiosInstance = axios.create({
     baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:3000/api",

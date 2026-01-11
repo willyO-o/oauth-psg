@@ -1,11 +1,14 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { logout, login, isAuthenticated, getUsername } from '@/services/keycloackService'
+import { logout, login, loginWithPopupSimple, isAuthenticated, getUsername } from '@/services/keycloakService'
 
 const router = useRouter()
 const authenticated = ref(false)
 const username = ref('')
+const isLoggingIn = ref(false)
+const loginError = ref('')
+const usePopupLogin = ref(true) // Cambiar a false para usar redirección tradicional
 
 onMounted(() => {
   authenticated.value = isAuthenticated()
@@ -18,8 +21,40 @@ const handleLogout = () => {
   logout()
 }
 
-const handleLogin = () => {
-  login()
+/**
+ * Maneja el login - puede usar popup o redirección según la preferencia
+ */
+const handleLogin = async () => {
+  loginError.value = ''
+  
+  if (usePopupLogin.value) {
+    // Login con ventana emergente
+    isLoggingIn.value = true
+    try {
+      const success = await loginWithPopupSimple()
+      if (success) {
+        authenticated.value = true
+        username.value = getUsername()
+      } else {
+        loginError.value = 'Autenticación cancelada'
+      }
+    } catch (error) {
+      console.error('Error en login con popup:', error)
+      loginError.value = error.message || 'Error al iniciar sesión'
+    } finally {
+      isLoggingIn.value = false
+    }
+  } else {
+    // Login tradicional con redirección
+    login()
+  }
+}
+
+/**
+ * Alterna entre modo popup y redirección
+ */
+const toggleLoginMode = () => {
+  usePopupLogin.value = !usePopupLogin.value
 }
 
 const goToDashboard = () => {
@@ -55,10 +90,19 @@ const goToCategories = () => {
           </button>
         </template>
         <template v-else>
-          <button @click="handleLogin"
-            style="background-color: #28a745; color: white; padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer;">
-            Iniciar Sesión
+          <button 
+            @click="handleLogin"
+            :disabled="isLoggingIn"
+            style="background-color: #28a745; color: white; padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; margin-right: 10px;">
+            {{ isLoggingIn ? 'Iniciando sesión...' : 'Iniciar Sesión' }}
           </button>
+          <label style="font-size: 12px; color: #666;">
+            <input type="checkbox" v-model="usePopupLogin" style="margin-right: 5px;" />
+            Usar ventana emergente
+          </label>
+          <p v-if="loginError" style="color: #dc3545; font-size: 12px; margin-top: 5px;">
+            {{ loginError }}
+          </p>
         </template>
       </div>
     </header>
