@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "App Móvil PSG",
+    "slug": "app-movil-psg",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.psg.appmovil"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "package": "com.psg.appmovil"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "scheme": "appmovil"
+  }
+}
