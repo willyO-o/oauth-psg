@@ -1,420 +1,173 @@
-# Sistema PSG - OAuth con Keycloak y Login QR
+# Sistema de Gestión con Autenticación QR
 
-Sistema completo de autenticación con Keycloak OpenID Connect que incluye backend (NestJS), frontend web (Vue.js) y aplicación móvil (React Native) con funcionalidad de login web mediante código QR.
+Sistema completo de gestión con autenticación mediante código QR, similar a WhatsApp Web. Incluye backend NestJS, frontend Vue.js, aplicación móvil React Native/Expo, y autenticación Keycloak.
 
-## 🏗️ Arquitectura del Sistema
+## 📁 Estructura del Proyecto
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                        Keycloak                             │
-│                   (Authentication Server)                    │
-│                   http://localhost:8080                      │
-└────────────┬──────────────────────────────┬─────────────────┘
-             │                              │
-             │ OpenID Connect               │ OpenID Connect
-             │                              │
-   ┌─────────▼──────────┐        ┌─────────▼──────────┐
-   │   Frontend Web     │        │    App Móvil       │
-   │     (Vue.js)       │        │  (React Native)    │
-   │  localhost:5173    │        │     Expo           │
-   └─────────┬──────────┘        └─────────┬──────────┘
-             │                              │
-             │ HTTP/REST                    │ HTTP/REST
-             │ WebSocket                    │ WebSocket
-             │                              │
-   ┌─────────▼──────────────────────────────▼──────────┐
-   │              Backend API                          │
-   │              (NestJS)                             │
-   │          http://localhost:3000                    │
-   │                                                   │
-   │  - Validación JWT                                 │
-   │  - Gestión de sesiones QR                        │
-   │  - WebSocket para QR en tiempo real              │
-   └────────────────────┬──────────────────────────────┘
-                        │
-                        │ TypeORM
-                        │
-                 ┌──────▼──────┐
-                 │    MySQL    │
-                 │  Database   │
-                 └─────────────┘
+tmas/
+├── backend-psg/       # Backend API (NestJS + MySQL)
+├── front-psg/         # Frontend Web (Vue.js + Vite)
+├── app-movil/         # Aplicación Móvil (React Native + Expo)
+├── keycloack/         # Tema personalizado de Keycloak
+└── docs/              # 📚 Documentación organizada
+    ├── general/       # Documentación general del proyecto
+    ├── keycloak/      # Configuración de Keycloak
+    ├── qr-auth/       # Sistema de autenticación QR
+    ├── backend/       # Documentación del backend
+    ├── frontend/      # Documentación del frontend
+    └── app-movil/     # Documentación de la app móvil
 ```
-
-## 📦 Componentes del Sistema
-
-### 1. Keycloak
-- **Puerto**: 8080
-- **Función**: Servidor de autenticación OpenID Connect
-- **Realm**: `login`
-- **Clientes**: 
-  - `app-frontend` (Vue.js)
-  - `app-movil` (React Native)
-
-### 2. Backend (NestJS)
-- **Puerto**: 3000
-- **Funcionalidades**:
-  - Validación de tokens JWT de Keycloak
-  - API REST para categorías y productos
-  - Sistema de autenticación QR con WebSocket
-  - Gestión de sesiones QR en tiempo real
-
-### 3. Frontend Web (Vue.js)
-- **Puerto**: 5173
-- **Funcionalidades**:
-  - Login con Keycloak (redirección y popup)
-  - Gestión de categorías
-  - Login con código QR
-  - Interfaz responsive
-
-### 4. App Móvil (React Native/Expo)
-- **Funcionalidades**:
-  - Login con Keycloak OpenID Connect
-  - Toda la app protegida por sesión
-  - Generación de códigos QR para login web
-  - Notificaciones en tiempo real vía WebSocket
 
 ## 🚀 Inicio Rápido
 
-### Prerrequisitos
+### 1️⃣ Instalación de Dependencias
+Consulta: **[docs/general/INSTALL_DEPENDENCIES.md](docs/general/INSTALL_DEPENDENCIES.md)**
 
-- Node.js 20.x o superior
-- Docker y Docker Compose
-- MySQL (o usar Docker)
-- Git
+### 2️⃣ Guía de Inicio Rápido
+Consulta: **[docs/general/QUICK_START.md](docs/general/QUICK_START.md)**
 
-### 1. Clonar el Repositorio
+### 3️⃣ Configuración de Keycloak
+Consulta: **[docs/keycloak/KEYCLOAK_SETUP.md](docs/keycloak/KEYCLOAK_SETUP.md)**
 
-```bash
-git clone <repository-url>
-cd oauth-psg
-```
+### 4️⃣ Configuración de Login QR
+**Recomendado (Simple)**: **[docs/qr-auth/QR_AUTH_SIMPLE_SETUP.md](docs/qr-auth/QR_AUTH_SIMPLE_SETUP.md)**  
+Alternativa (Avanzada): [docs/keycloak/KEYCLOAK_TOKEN_EXCHANGE_SETUP.md](docs/keycloak/KEYCLOAK_TOKEN_EXCHANGE_SETUP.md)
 
-### 2. Iniciar Keycloak
+## 📚 Documentación Completa
 
-```bash
-cd keycloack
-docker run -p 127.0.0.1:8080:8080 \
-   -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
-   -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
-   -v ${PWD}/themes/:/opt/keycloak/themes \
-   quay.io/keycloak/keycloak:26.5.0 \
-   start-dev \
-   --spi-theme-static-max-age=-1 \
-   --spi-theme-cache-themes=false \
-   --spi-theme-cache-templates=false
-```
+### 🌐 General
+- **[Resumen del Proyecto](docs/general/PROJECT_SUMMARY.md)** - Descripción general y arquitectura
+- **[Instalación de Dependencias](docs/general/INSTALL_DEPENDENCIES.md)** - Requisitos previos
+- **[Guía de Inicio Rápido](docs/general/QUICK_START.md)** - Cómo levantar el proyecto
 
-**Configurar Keycloak**: Ver [KEYCLOAK_SETUP.md](KEYCLOAK_SETUP.md)
+### 🔐 Keycloak
+- **[Configuración de Keycloak](docs/keycloak/KEYCLOAK_SETUP.md)** - Setup inicial de Keycloak
+- **[Token Exchange Setup](docs/keycloak/KEYCLOAK_TOKEN_EXCHANGE_SETUP.md)** - Configuración avanzada (opcional)
 
-### 3. Iniciar Backend
+### 📱 Autenticación QR
+- **[QR Auth - Setup Simple](docs/qr-auth/QR_AUTH_SIMPLE_SETUP.md)** - ⭐ Recomendado - Configuración rápida
+- **[QR Auth - Guía Completa](docs/qr-auth/QR_AUTH_GUIDE.md)** - Documentación detallada del flujo QR
 
-```bash
-cd backend-psg
-npm install
-```
-
-Crear archivo `.env`:
-```env
-DB_HOST=localhost
-DB_PORT=3306
-DB_USERNAME=root
-DB_PASSWORD=
-DB_DATABASE=backend_psg
-DB_SYNCHRONIZE=true
-DB_LOGGING=false
-
-KEYCLOAK_URL=http://localhost:8080
-KEYCLOAK_REALM=login
-KEYCLOAK_CLIENT_ID=app-frontend
-JWT_SECRET=your-secret-key-change-in-production
-
-FRONTEND_URL=http://localhost:5173
-```
-
-Iniciar en modo desarrollo:
-```bash
-npm run start:dev
-```
-
-### 4. Iniciar Frontend Web
-
-```bash
-cd front-psg
-npm install
-npm run dev
-```
-
-Acceder a: `http://localhost:5173`
-
-### 5. Iniciar App Móvil
-
-```bash
-cd app-movil
-npm install
-```
-
-Editar `src/config/keycloak.config.js` con tu IP local (reemplazar localhost).
-
-```bash
-npm start
-```
-
-Escanear QR con Expo Go o ejecutar en emulador:
-```bash
-npm run android  # Para Android
-npm run ios      # Para iOS (solo macOS)
-```
-
-## 📚 Documentación
-
-- [KEYCLOAK_SETUP.md](KEYCLOAK_SETUP.md) - Configuración completa de Keycloak
-- [QR_AUTH_GUIDE.md](QR_AUTH_GUIDE.md) - Guía del sistema de autenticación QR
-- [app-movil/README.md](app-movil/README.md) - Documentación de la app móvil
-
-## 🔑 Credenciales por Defecto
-
-### Keycloak Admin
-- URL: `http://localhost:8080`
-- Usuario: `admin`
-- Contraseña: `admin`
-
-### Usuario de Prueba (crear en Keycloak)
-- Usuario: `admin`
-- Contraseña: `admin123`
-- Email: `admin@psg.com`
-
-## 🎯 Funcionalidades Principales
-
-### ✅ Autenticación con Keycloak
-- Login tradicional con redirección
-- Login con popup
-- Refresh automático de tokens
-- Single Sign-On (SSO)
-
-### ✅ Login Web con QR
-1. Usuario se autentica en app móvil
-2. Genera código QR desde el móvil
-3. Escanea QR desde aplicación web
-4. Confirma/rechaza login desde móvil
-5. Sesión web se inicia automáticamente
-
-### ✅ Backend API
-- Validación de tokens JWT
-- CRUD de categorías
-- CRUD de productos
-- Sistema de roles y permisos
-- WebSocket para QR en tiempo real
-
-## 🔐 Seguridad
-
-- ✅ Autenticación OAuth 2.0 / OpenID Connect
-- ✅ Tokens JWT con firma RS256
-- ✅ Validación de tokens en backend
-- ✅ CORS configurado
-- ✅ Almacenamiento seguro de tokens en móvil (SecureStore)
-- ✅ Códigos QR con expiración (5 minutos)
-- ✅ Limpieza automática de sesiones expiradas
+### 🔧 Por Componente
+- **[Backend](docs/backend/README.md)** - Documentación del backend NestJS
+- **[Frontend](docs/frontend/README.md)** - Documentación del frontend Vue.js
+- **[App Móvil](docs/app-movil/README.md)** - Documentación de la app React Native
+- **[Assets de la App](docs/app-movil/ASSETS_README.md)** - Guía de recursos de la app móvil
 
 ## 🛠️ Stack Tecnológico
 
 ### Backend
-- NestJS 10
-- TypeScript
-- TypeORM
-- MySQL
-- Passport JWT
-- Socket.IO
-- UUID
-
-### Frontend Web
-- Vue 3
-- Vue Router
-- Vite
-- Axios
-- Keycloak JS
-- QRCode
-- Socket.IO Client
-
-### App Móvil
-- React Native
-- Expo
-- React Navigation
-- React Native App Auth
-- Expo Secure Store
-- React Native QRCode SVG
-- Socket.IO Client
-
-## 📱 Capturas de Pantalla
-
-### App Móvil
-
-#### Login
-![Login Screen](docs/screenshots/mobile-login.png)
-
-#### Home
-![Home Screen](docs/screenshots/mobile-home.png)
-
-#### QR Login
-![QR Login Screen](docs/screenshots/mobile-qr.png)
-
-### Frontend Web
-
-#### Login con QR
-![Web QR Login](docs/screenshots/web-qr-login.png)
-
-#### Dashboard
-![Dashboard](docs/screenshots/web-dashboard.png)
-
-## 🧪 Testing
-
-### Backend
-```bash
-cd backend-psg
-npm test
-```
+- **NestJS** - Framework Node.js
+- **MySQL** - Base de datos
+- **Keycloak** - Autenticación y autorización
+- **Socket.io** - WebSockets para notificaciones en tiempo real
+- **TypeScript** - Tipado estático
 
 ### Frontend
-```bash
-cd front-psg
-npm test
-```
+- **Vue.js 3** - Framework reactivo
+- **Vite** - Build tool
+- **Keycloak-js** - Cliente de Keycloak
+- **Axios** - Cliente HTTP
 
 ### App Móvil
+- **React Native** - Framework móvil
+- **Expo** - Toolchain y plataforma
+- **Expo Camera** - Escaneo de QR
+- **Expo Auth Session** - Autenticación OAuth
+
+### Infraestructura
+- **Keycloak 8080** - Servidor de autenticación
+- **MySQL** - Base de datos relacional
+- **Docker** - Contenedores (opcional)
+
+## ⚡ Comandos Rápidos
+
+### Levantar todo el sistema
+
 ```bash
-cd app-movil
-npm test
-```
-
-## 🔄 Flujo de Autenticación QR
-
-```
-1. Usuario abre app móvil → Login con Keycloak
-2. Usuario toca "Login Web con QR"
-3. App móvil genera código QR único
-4. Usuario abre aplicación web
-5. Usuario toca "Iniciar sesión con QR"
-6. Web muestra código QR
-7. Usuario escanea QR desde móvil (o captura imagen)
-8. App móvil muestra confirmación
-9. Usuario confirma en móvil
-10. Web recibe token y sesión se inicia
-11. Usuario es redirigido al dashboard
-```
-
-Ver más detalles en [QR_AUTH_GUIDE.md](QR_AUTH_GUIDE.md)
-
-## 🐛 Solución de Problemas
-
-### Backend no conecta con Keycloak
-- Verifica que Keycloak esté corriendo en puerto 8080
-- Verifica las variables de entorno en `.env`
-- Revisa los logs del backend
-
-### Frontend no puede hacer login
-- Verifica que el cliente `app-frontend` esté configurado en Keycloak
-- Verifica las URIs de redirección
-- Limpia localStorage y cookies
-
-### App móvil no conecta
-- Cambia `localhost` por tu IP local en `keycloak.config.js`
-- Verifica que el cliente `app-movil` esté configurado en Keycloak
-- Verifica la configuración del scheme `appmovil://`
-
-### WebSocket no funciona
-- Verifica que Socket.IO esté instalado en backend
-- Verifica la configuración de CORS
-- Revisa la URL del WebSocket en frontend/móvil
-
-## 📦 Estructura del Proyecto
-
-```
-oauth-psg/
-├── app-movil/              # App móvil React Native
-│   ├── src/
-│   │   ├── config/         # Configuración de Keycloak
-│   │   ├── context/        # Contexto de autenticación
-│   │   ├── screens/        # Pantallas de la app
-│   │   └── services/       # Servicios API
-│   └── package.json
-├── backend-psg/            # Backend NestJS
-│   ├── src/
-│   │   ├── auth/           # Módulo de autenticación
-│   │   ├── categories/     # Módulo de categorías
-│   │   └── products/       # Módulo de productos
-│   └── package.json
-├── front-psg/              # Frontend Vue.js
-│   ├── src/
-│   │   ├── components/     # Componentes reutilizables
-│   │   ├── router/         # Configuración de rutas
-│   │   ├── services/       # Servicios de API
-│   │   └── views/          # Vistas/páginas
-│   └── package.json
-├── keycloack/              # Configuración de Keycloak
-│   ├── themes/             # Temas personalizados
-│   └── comando-docker-keycloack.txt
-├── KEYCLOAK_SETUP.md       # Guía de configuración de Keycloak
-├── QR_AUTH_GUIDE.md        # Guía del sistema QR
-└── README.md               # Este archivo
-```
-
-## 🚀 Despliegue en Producción
-
-### Backend
-```bash
+# Terminal 1 - Backend
 cd backend-psg
-npm run build
-npm run start:prod
-```
+npm run start:dev
 
-### Frontend
-```bash
+# Terminal 2 - Frontend
 cd front-psg
-npm run build
-# Servir desde dist/ con nginx o similar
-```
+npm run dev
 
-### App Móvil
-```bash
+# Terminal 3 - App Móvil
 cd app-movil
-expo build:android  # o expo build:ios
+npx expo start
 ```
 
-### Keycloak
-- Usar base de datos en lugar de dev mode
-- Configurar SSL/TLS
-- Cambiar credenciales de admin
-- Configurar backups
+### Variables de entorno
 
-## 🤝 Contribución
+Cada proyecto necesita su archivo `.env`:
+- `backend-psg/.env` - Configuración del backend
+- `front-psg/.env` - URLs del backend y Keycloak
+- `app-movil/.env` - IPs y puertos para desarrollo
 
-1. Fork el proyecto
-2. Crea una rama para tu feature (`git checkout -b feature/AmazingFeature`)
-3. Commit tus cambios (`git commit -m 'Add some AmazingFeature'`)
-4. Push a la rama (`git push origin feature/AmazingFeature`)
-5. Abre un Pull Request
+## 🌟 Características Principales
 
-## 📄 Licencia
+- ✅ Autenticación con Keycloak (OAuth 2.0 / OpenID Connect)
+- ✅ Login QR similar a WhatsApp Web
+- ✅ CRUD de Productos y Categorías
+- ✅ Sistema de roles y permisos
+- ✅ Notificaciones en tiempo real (WebSockets)
+- ✅ Tema personalizado en Keycloak
+- ✅ App móvil nativa (Android/iOS)
+- ✅ Interfaz web responsiva
 
-Este proyecto está bajo la Licencia MIT. Ver `LICENSE` para más detalles.
+## 🔒 Seguridad
 
-## 👥 Autores
+- Autenticación centralizada con Keycloak
+- Tokens JWT para comunicación segura
+- Refresh tokens para sesiones persistentes
+- Validación de tokens en el backend
+- Guards de autorización por roles
 
-- PSG Team
+## 📱 Flujo de Login QR
 
-## 🙏 Agradecimientos
+1. Usuario abre la app móvil e inicia sesión con Keycloak
+2. Usuario accede a la web y selecciona "Login con QR"
+3. La web genera un código QR único
+4. Usuario escanea el QR desde la app móvil
+5. Usuario confirma el inicio de sesión en la app
+6. La web recibe confirmación y establece la sesión automáticamente
 
-- [Keycloak](https://www.keycloak.org/)
-- [NestJS](https://nestjs.com/)
-- [Vue.js](https://vuejs.org/)
-- [React Native](https://reactnative.dev/)
-- [Expo](https://expo.dev/)
+## 🤝 Contribuir
 
-## 📞 Soporte
+Para contribuir al proyecto:
+1. Lee la documentación en [docs/general/PROJECT_SUMMARY.md](docs/general/PROJECT_SUMMARY.md)
+2. Sigue las guías de configuración
+3. Revisa el código existente en cada componente
 
-Para reportar problemas o solicitar ayuda:
-- Abre un issue en GitHub
-- Contacta al equipo de desarrollo
+## 📝 Notas de Desarrollo
+
+- **Desarrollo local**: Usa `localhost` en las URLs
+- **Desarrollo en red local**: Usa tu IP local (ej: `172.16.50.38`)
+- **Keycloak**: Debe estar corriendo en puerto `8080`
+- **Backend**: Puerto `3000`
+- **Frontend**: Puerto `5173`
+- **App Móvil**: Puerto dinámico de Expo (generalmente `8081`)
+
+## 🐛 Troubleshooting
+
+Si encuentras problemas:
+1. Verifica que Keycloak esté corriendo
+2. Revisa los logs del backend
+3. Confirma que las variables de entorno estén configuradas
+4. Consulta la documentación específica en `docs/`
+
+## 📧 Soporte
+
+Para problemas específicos, consulta:
+- **Problemas de Keycloak**: [docs/keycloak/](docs/keycloak/)
+- **Problemas de QR Auth**: [docs/qr-auth/](docs/qr-auth/)
+- **Problemas de Backend**: [docs/backend/](docs/backend/)
+- **Problemas de Frontend**: [docs/frontend/](docs/frontend/)
+- **Problemas de App Móvil**: [docs/app-movil/](docs/app-movil/)
 
 ---
 
-**Nota**: Este es un proyecto de demostración. Para producción, asegúrate de seguir las mejores prácticas de seguridad y configurar correctamente todos los servicios.
+**Última actualización**: 13 de enero de 2026  
+**Versión del proyecto**: 1.0.0

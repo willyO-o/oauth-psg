@@ -11,33 +11,47 @@ let popupLoginPromise = null
 let popupWindow = null
 
 export const initKeycloak = (onAppReady) => {
-    // Verificar si hay un token de QR login en localStorage
-    const qrToken = localStorage.getItem('kc-token')
-    
     const initConfig = {
         onLoad: 'check-sso',
         checkLoginIframe: false,
     }
 
-    // Si hay un token de QR, inicializar con ese token
-    if (qrToken) {
-        initConfig.token = qrToken
-        // Limpiar el token temporal
-        localStorage.removeItem('kc-token')
-    }
-
     keycloak.init(initConfig).then((auth) => {
         if (auth) {
-            console.log('Authenticated')
+            console.log('✅ Keycloak autenticado')
+            console.log('👤 Usuario:', keycloak.tokenParsed?.preferred_username)
         } else {
-            console.log('Not authenticated')
+            console.log('ℹ️ Keycloak no autenticado')
+            
+            // Verificar si hay tokens de respaldo del login QR
+            const backupToken = localStorage.getItem('kc-token-backup')
+            const backupRefresh = localStorage.getItem('kc-refresh-token-backup')
+            
+            if (backupToken) {
+                console.log('🔐 Restaurando sesión desde backup QR...')
+                try {
+                    keycloak.token = backupToken
+                    keycloak.refreshToken = backupRefresh
+                    const payload = JSON.parse(atob(backupToken.split('.')[1]))
+                    keycloak.tokenParsed = payload
+                    keycloak.authenticated = true
+                    keycloak.subject = payload.sub
+                    
+                    console.log('✅ Sesión restaurada para:', payload.preferred_username)
+                } catch (e) {
+                    console.error('❌ Error al restaurar sesión:', e)
+                    localStorage.removeItem('kc-token-backup')
+                    localStorage.removeItem('kc-refresh-token-backup')
+                }
+            }
         }
+        
         // Llamar al callback para montar la aplicación Vue
         if (onAppReady) {
             onAppReady()
         }
     }).catch((err) => {
-        console.error('Keycloak initialization error:', err)
+        console.error('❌ Error al inicializar Keycloak:', err)
     })
 
 }
@@ -275,6 +289,90 @@ export const getToken = () => {
  */
 export const updateToken = (minValidity = 30) => {
     return keycloak.updateToken(minValidity)
+}
+
+/**
+ * Inicializa Keycloak con un token existente (usado en login QR con Token Exchange)
+ * Este token ya viene del cliente correcto (app-frontend) gracias al Token Exchange,
+ * por lo que Keycloak puede establecer la sesión correctamente
+ * @param {string} token - Access token de Keycloak (ya intercambiado para app-frontend)
+ * @param {string} refreshToken - Refresh token de Keycloak (opcional)
+ */
+export const initWithToken = async (token, refreshToken = null) => {
+    try {
+        console.log('🔐 Iniciando sesión con token intercambiado...')
+        
+        // Validar que el token sea válido
+        const tokenParts = token.split('.')
+        if (tokenParts.length !== 3) {
+            throw new Error('Token inválido: formato incorrecto')
+        }
+        
+        // Parsear para verificar contenido
+        const payload = JSON.parse(atob(tokenParts[1]))
+        console.log('✅ Token válido para:', payload.preferred_username)
+        console.log('📋 Token emitido para cliente:', payload.azp || payload.aud)
+        
+        // Configurar el token en la instancia de Keycloak
+        keycloak.token = token
+        keycloak.refreshToken = refreshToken
+        keycloak.tokenParsed = payload
+        keycloak.authenticated = true
+        keycloak.subject = payload.sub
+        
+        if (refreshToken) {
+            try {
+                const refreshParts = refreshToken.split('.')
+                if (refreshParts.length === 3) {
+                    keycloak.refreshTokenParsed = JSON.parse(atob(refreshParts[1]))
+                }
+            } catch (e) {
+                console.warn('⚠️ Error al parsear refreshToken:', e)
+            }
+        }
+        
+        // Configurar renovación automática de token
+        if (refreshToken) {
+            keycloak.onTokenExpired = () => {
+                console.log('⏰ Token expirado, renovando...')
+                keycloak.updateToken(30).then((refreshed) => {
+                    if (refreshed) {
+                        console.log('✅ Token renovado exitosamente')
+                        // Guardar el nuevo token en localStorage
+                        localStorage.setItem('kc-token-backup', keycloak.token)
+                        if (keycloak.refreshToken) {
+                            localStorage.setItem('kc-refresh-token-backup', keycloak.refreshToken)
+                        }
+                    }
+                }).catch((error) => {
+                    console.error('❌ No se pudo renovar el token:', error)
+                    console.log('🚪 Cerrando sesión...')
+                    keycloak.logout()
+                })
+            }
+        }
+        
+        console.log('✅ Keycloak configurado exitosamente')
+        console.log('📊 authenticated:', keycloak.authenticated)
+        console.log('🔑 token presente:', !!keycloak.token)
+        console.log('🔄 refresh token presente:', !!keycloak.refreshToken)
+        
+        // Guardar tokens en localStorage como respaldo
+        try {
+            localStorage.setItem('kc-token-backup', token)
+            if (refreshToken) {
+                localStorage.setItem('kc-refresh-token-backup', refreshToken)
+            }
+            console.log('💾 Tokens guardados en localStorage')
+        } catch (e) {
+            console.warn('⚠️ No se pudo guardar en localStorage:', e)
+        }
+        
+        return true
+    } catch (error) {
+        console.error('❌ Error al procesar token:', error)
+        return false
+    }
 }
 
 export default keycloak

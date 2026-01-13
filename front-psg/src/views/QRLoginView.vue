@@ -176,13 +176,15 @@ export default {
       })
       
       socket.value.on('qr-confirmed', async (data) => {
-        console.log('QR confirmado con authCode:', data)
+        console.log('✅ QR confirmado con authCode:', data)
         status.value = 'success'
         
         try {
-          // Intercambiar authCode por tokens
+          // Token Exchange: Intercambiar token del móvil por token del cliente web
           const apiUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api'
-          const response = await fetch(`${apiUrl}/auth/qr/exchange`, {
+          console.log('🔄 Iniciando Token Exchange...')
+          
+          const response = await fetch(`${apiUrl}/auth/qr/token-exchange`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -191,24 +193,45 @@ export default {
           })
 
           if (!response.ok) {
-            throw new Error('Error al intercambiar authCode')
+            const errorData = await response.json().catch(() => ({}))
+            console.error('❌ Error en Token Exchange:', errorData)
+            throw new Error('Error al realizar Token Exchange')
           }
 
           const result = await response.json()
-          console.log('Tokens obtenidos:', result)
+          console.log('✅ Token Exchange exitoso:', { 
+            username: result.username, 
+            email: result.email,
+            hasAccessToken: !!result.accessToken,
+            hasRefreshToken: !!result.refreshToken,
+            expiresIn: result.expiresIn
+          })
 
-          // Guardar el token en localStorage para que Keycloak lo use
-          localStorage.setItem('kc-token', result.accessToken)
-          localStorage.setItem('kc-username', result.username)
-          localStorage.setItem('kc-email', result.email)
+          if (!result.accessToken) {
+            throw new Error('No se recibió access token del Token Exchange')
+          }
 
-          // Redirigir al dashboard (Keycloak se inicializará con el token)
-          setTimeout(() => {
-            window.location.href = '/dashboard'
-          }, 1000)
+          // Inicializar Keycloak con el token del cliente web (intercambiado)
+          const keycloakService = await import('../services/keycloakService')
+          console.log('🔐 Configurando sesión con token intercambiado...')
+          const success = await keycloakService.initWithToken(result.accessToken, result.refreshToken)
+          
+          if (!success) {
+            throw new Error('No se pudo configurar la sesión')
+          }
+
+          console.log('✅ Sesión configurada exitosamente')
+          console.log('👤 Usuario:', result.username)
+          
+          // Esperar un momento para asegurar que todo esté sincronizado
+          await new Promise(resolve => setTimeout(resolve, 500))
+          
+          // Redirigir al dashboard
+          console.log('🔀 Redirigiendo al dashboard...')
+          router.push('/dashboard')
         } catch (error) {
-          console.error('Error al procesar authCode:', error)
-          errorMessage.value = 'Error al completar el inicio de sesión'
+          console.error('❌ Error al procesar Token Exchange:', error)
+          errorMessage.value = 'Error al completar el inicio de sesión: ' + error.message
           status.value = 'error'
         }
       })

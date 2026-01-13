@@ -68,7 +68,12 @@ export class QrAuthController {
   // Este endpoint SÍ requiere autenticación - lo llama la app móvil con token válido
   @Post('confirm/:qrId')
   @UseGuards(JwtAuthGuard)
-  async confirmQR(@Param('qrId') qrId: string, @Request() req, @Headers('authorization') authHeader: string) {
+  async confirmQR(
+    @Param('qrId') qrId: string,
+    @Request() req,
+    @Headers('authorization') authHeader: string,
+    @Body('refreshToken') refreshToken?: string,
+  ) {
     console.log('✅ App móvil confirmando QR:', qrId);
     console.log('👤 Usuario confirmando:', req.user?.username);
     
@@ -82,7 +87,12 @@ export class QrAuthController {
       );
     }
     
-    const result = await this.qrAuthService.confirmQRLogin(qrId, req.user, mobileAccessToken);
+    const result = await this.qrAuthService.confirmQRLogin(
+      qrId,
+      req.user,
+      mobileAccessToken,
+      refreshToken,
+    );
 
     if (!result.success) {
       throw new HttpException(
@@ -134,6 +144,7 @@ export class QrAuthController {
       );
     }
 
+    console.log('🔄 Intercambiando authCode por token...');
     const result = await this.qrAuthService.exchangeAuthCode(authCode);
 
     if (!result.success) {
@@ -143,10 +154,45 @@ export class QrAuthController {
       );
     }
 
+    console.log('✅ Token intercambiado exitosamente para:', result.username);
+
     return {
       success: true,
       accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
       username: result.username,
       email: result.email,
     };
-  }}
+  }
+
+  @Post('token-exchange')
+  async tokenExchange(@Body('authCode') authCode: string) {
+    if (!authCode) {
+      throw new HttpException(
+        'authCode es requerido',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    console.log('🔄 Iniciando Token Exchange con Keycloak...');
+    const result = await this.qrAuthService.tokenExchange(authCode);
+
+    if (!result.success) {
+      throw new HttpException(
+        'Token Exchange falló: Código de autorización inválido o expirado',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
+    console.log('✅ Token Exchange exitoso para:', result.username);
+
+    return {
+      success: true,
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+      expiresIn: result.expiresIn,
+      username: result.username,
+      email: result.email,
+    };
+  }
+}

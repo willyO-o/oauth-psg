@@ -32,16 +32,24 @@ const router = createRouter({
 
 router.beforeEach((to, from, next) => {
   if (to.meta.requiresAuth) {
+    // Dar un momento para que Keycloak se inicialice si viene de QR login
+    if (from.name === 'qr-login' && keycloak.authenticated) {
+      console.log('✅ Acceso permitido desde QR login')
+      next()
+      return
+    }
+    
     if (keycloak.authenticated) {
-      next(); // Usuario autenticado, puede pasar
+      console.log('✅ Usuario autenticado, permitiendo acceso')
+      next() // Usuario autenticado, puede pasar
     } else {
+      console.log('⚠️ Usuario no autenticado, redirigiendo a login')
       // No está autenticado: redirigir al login de Keycloak
-      keycloak.login({ redirectUri: window.location.origin + to.fullPath });
+      keycloak.login({ redirectUri: window.location.origin + to.fullPath })
     }
   } else {
-    next(); // Ruta pública, puede pasar siempre
+    next() // Ruta pública, puede pasar siempre
   }
-
 })
 
 export default router

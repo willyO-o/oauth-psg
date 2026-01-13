@@ -13,12 +13,13 @@ interface QRSession {
   token?: string;
   authCode?: string;
   mobileAccessToken?: string;
+  mobileRefreshToken?: string;
 }
 
 @Injectable()
 export class QrAuthService {
   private qrSessions: Map<string, QRSession> = new Map();
-  private readonly QR_EXPIRATION_TIME = 5 * 60 * 1000; // 5 minutos
+  private readonly QR_EXPIRATION_TIME = 10 * 60 * 1000; // 10 minutos
 
   constructor(private jwtService: JwtService) {
     // Limpiar sesiones expiradas cada minuto
@@ -90,8 +91,10 @@ export class QrAuthService {
       return false;
     }
 
-    if (session.status !== 'pending') {
-      console.error('❌ QR no está en estado pending:', {
+    // Permitir escanear nuevamente si ya está en estado 'scanned'
+    // Esto evita errores cuando el usuario escanea múltiples veces
+    if (session.status !== 'pending' && session.status !== 'scanned') {
+      console.error('❌ QR no está en estado válido para escanear:', {
         qrId,
         status: session.status,
       });
@@ -102,10 +105,17 @@ export class QrAuthService {
       console.error('❌ QR expirado:', {
         qrId,
         expiresAt: session.expiresAt,
+        ahora: new Date(),
       });
       session.status = 'expired';
       this.qrSessions.set(qrId, session);
       return false;
+    }
+
+    // Si ya está escaneado, no hacer nada pero retornar true
+    if (session.status === 'scanned') {
+      console.log('ℹ️ QR ya estaba escaneado, permitiendo continuar:', qrId);
+      return true;
     }
 
     session.status = 'scanned';
@@ -114,7 +124,12 @@ export class QrAuthService {
     return true;
   }
 
-  async confirmQRLogin(qrId: string, user: any, mobileAccessToken: string): Promise<{
+  async confirmQRLogin(
+    qrId: string,
+    user: any,
+    mobileAccessToken: string,
+    mobileRefreshToken?: string,
+  ): Promise<{
     success: boolean;
     authCode?: string;
     username?: string;
@@ -159,9 +174,9 @@ export class QrAuthService {
     session.email = user.email;
     session.authCode = authCode;
     session.mobileAccessToken = mobileAccessToken;
+    session.mobileRefreshToken = mobileRefreshToken;
 
     // Guardar los datos del usuario para que la web pueda iniciar sesión
-    // La web usará estos datos para mostrar el usuario y luego redirigir a Keycloak
     session.status = 'confirmed';
     this.qrSessions.set(qrId, session);
 
@@ -169,6 +184,7 @@ export class QrAuthService {
       qrId,
       username: session.username,
       authCode,
+      hasRefreshToken: !!mobileRefreshToken,
     });
 
     return { 
@@ -196,24 +212,143 @@ export class QrAuthService {
     }
 
     if (!foundSession) {
+      console.error('❌ AuthCode no encontrado o sesión no confirmada');
       return { success: false };
     }
 
     // Verificar que no haya expirado (2 minutos desde la confirmación)
     const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000);
     if (foundSession.expiresAt < twoMinutesAgo) {
+      console.error('❌ AuthCode expirado');
       return { success: false };
     }
 
     // El authCode solo puede usarse una vez
     foundSession.authCode = undefined;
+    this.qrSessions.set(foundSession.qrId, foundSession);
+    
+    console.log('✅ AuthCode intercambiado por token:', {
+      username: foundSession.username,
+      email: foundSession.email,
+      hasRefreshToken: !!foundSession.mobileRefreshToken,
+    });
     
     return {
       success: true,
       accessToken: foundSession.mobileAccessToken,
+      refreshToken: foundSession.mobileRefreshToken,
       username: foundSession.username,
       email: foundSession.email,
     };
+  }
+
+  /**
+   * Token Exchange: Intercambia el token del móvil por un token del cliente web
+   * usando el protocolo Token Exchange de Keycloak
+   */
+  async tokenExchange(authCode: string): Promise<{
+    success: boolean;
+    accessToken?: string;
+    refreshToken?: string;
+    expiresIn?: number;
+    username?: string;
+    email?: string;
+  }> {
+    // Buscar la sesión por authCode
+    let foundSession: QRSession | null = null;
+    for (const [qrId, session] of this.qrSessions.entries()) {
+      if (session.authCode === authCode && session.status === 'confirmed') {
+        foundSession = session;
+        break;
+      }
+    }
+
+    if (!foundSession) {
+      console.error('❌ AuthCode no encontrado o sesión no confirmada');
+      return { success: false };
+    }
+
+    // Verificar que no haya expirado
+    const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000);
+    if (foundSession.expiresAt < twoMinutesAgo) {
+      console.error('❌ AuthCode expirado');
+      return { success: false };
+    }
+
+    if (!foundSession.mobileAccessToken) {
+      console.error('❌ Token del móvil no disponible');
+      return { success: false };
+    }
+
+    // El authCode solo puede usarse una vez
+    foundSession.authCode = undefined;
+    this.qrSessions.set(foundSession.qrId, foundSession);
+
+    try {
+      console.log('🔄 Iniciando Token Exchange con Keycloak...');
+      
+      // Llamar al endpoint de Token Exchange de Keycloak
+      const keycloakUrl = process.env.KEYCLOAK_URL || 'http://localhost:8080';
+      const realm = process.env.KEYCLOAK_REALM || 'login';
+      const clientId = process.env.KEYCLOAK_CLIENT_ID || 'app-frontend';
+      const clientSecret = process.env.KEYCLOAK_CLIENT_SECRET;
+      const mobileClientId = process.env.KEYCLOAK_MOBILE_CLIENT_ID || 'app-movil';
+
+      if (!clientSecret) {
+        console.error('❌ KEYCLOAK_CLIENT_SECRET no configurado');
+        throw new Error('Client secret no configurado');
+      }
+
+      const tokenUrl = `${keycloakUrl}/realms/${realm}/protocol/openid-connect/token`;
+      
+      const params = new URLSearchParams();
+      params.append('grant_type', 'urn:ietf:params:oauth:grant-type:token-exchange');
+      params.append('client_id', clientId);
+      params.append('client_secret', clientSecret);
+      params.append('subject_token', foundSession.mobileAccessToken);
+      params.append('subject_token_type', 'urn:ietf:params:oauth:token-type:access_token');
+      params.append('requested_token_type', 'urn:ietf:params:oauth:token-type:refresh_token');
+      params.append('audience', clientId);
+      params.append('subject_issuer', mobileClientId);
+
+      const response = await fetch(tokenUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: params.toString(),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.text();
+        console.error('❌ Error en Token Exchange:', {
+          status: response.status,
+          error: errorData,
+        });
+        throw new Error(`Token Exchange falló: ${response.status}`);
+      }
+
+      const tokenData = await response.json();
+      
+      console.log('✅ Token Exchange exitoso:', {
+        username: foundSession.username,
+        hasAccessToken: !!tokenData.access_token,
+        hasRefreshToken: !!tokenData.refresh_token,
+        expiresIn: tokenData.expires_in,
+      });
+
+      return {
+        success: true,
+        accessToken: tokenData.access_token,
+        refreshToken: tokenData.refresh_token,
+        expiresIn: tokenData.expires_in,
+        username: foundSession.username,
+        email: foundSession.email,
+      };
+    } catch (error) {
+      console.error('❌ Error al ejecutar Token Exchange:', error);
+      return { success: false };
+    }
   }
 
   async rejectQRLogin(qrId: string, user: any): Promise<boolean> {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Alert, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { CameraView, Camera } from 'expo-camera';
+import * as SecureStore from 'expo-secure-store';
 import { useAuth } from '../context/AuthContext';
 import { backendConfig } from '../config/keycloak.config';
 import axios from 'axios';
@@ -21,7 +22,10 @@ export default function ScanQRScreen({ navigation }) {
   }, []);
 
   const handleBarCodeScanned = async ({ type, data }) => {
-    if (scanned || isProcessing) return;
+    if (scanned || isProcessing) {
+      console.log('⚠️ Escaneo ignorado: ya hay uno en proceso');
+      return;
+    }
 
     setScanned(true);
     setIsProcessing(true);
@@ -50,23 +54,38 @@ export default function ScanQRScreen({ navigation }) {
       const token = await getAccessToken();
       
       if (!token) {
-        throw new Error('No se pudo obtener el token de acceso');
+        throw new Error('No se pudo obtener el token de acceso. Por favor, inicia sesión nuevamente.');
       }
 
       console.log('✅ Token obtenido, marcando QR como escaneado...');
 
       // 1. Marcar como escaneado (este endpoint SÍ requiere autenticación)
-      await axios.post(
-        `${backendConfig.baseURL}/api/auth/qr/scan/${qrId}`,
-        {},
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+      try {
+        await axios.post(
+          `${backendConfig.baseURL}/api/auth/qr/scan/${qrId}`,
+          {},
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            timeout: 5000, // 5 segundos de timeout
+          }
+        );
+        console.log('✅ QR marcado como escaneado');
+      } catch (scanError) {
+        console.error('❌ Error al marcar QR como escaneado:', scanError.response?.data || scanError.message);
+        
+        // Si el error es 400 y el mensaje dice que ya está escaneado o expirado
+        const errorMessage = scanError.response?.data?.message || '';
+        if (scanError.response?.status === 400) {
+          if (errorMessage.includes('expirado')) {
+            throw new Error('El código QR ha expirado. Por favor, genera uno nuevo en la aplicación web.');
+          } else if (errorMessage.includes('inválido')) {
+            throw new Error('El código QR no es válido. Por favor, verifica que estés escaneando el QR correcto.');
+          }
         }
-      );
-
-      console.log('✅ QR marcado como escaneado');
+        throw scanError;
+      }
 
       // 2. Mostrar confirmación al usuario
       Alert.alert(
@@ -101,12 +120,18 @@ export default function ScanQRScreen({ navigation }) {
             onPress: async () => {
               try {
                 console.log('✅ Usuario confirmó el inicio de sesión');
-                console.log('🔑 Enviando token al backend...');
+                console.log('🔑 Enviando tokens al backend...');
+                
+                // Obtener también el refreshToken
+                const refreshToken = await SecureStore.getItemAsync('refreshToken');
+                console.log('🔑 RefreshToken obtenido:', refreshToken ? 'presente' : 'ausente');
                 
                 // 3. Confirmar el login
                 const response = await axios.post(
                   `${backendConfig.baseURL}/api/auth/qr/confirm/${qrId}`,
-                  {},
+                  {
+                    refreshToken: refreshToken, // Enviar refreshToken en el body
+                  },
                   {
                     headers: {
                       Authorization: `Bearer ${token}`,
