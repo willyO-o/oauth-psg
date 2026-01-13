@@ -4,7 +4,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import LoginScreen from './src/screens/LoginScreen';
 import HomeScreen from './src/screens/HomeScreen';
-import QRWebLoginScreen from './src/screens/QRWebLoginScreen';
+import ScanQRScreen from './src/screens/ScanQRScreen';
 import LoadingScreen from './src/screens/LoadingScreen';
 
 const Stack = createNativeStackNavigator();
@@ -25,11 +25,15 @@ function AppNavigator() {
           <>
             <Stack.Screen name="Home" component={HomeScreen} />
             <Stack.Screen 
-              name="QRWebLogin" 
-              component={QRWebLoginScreen}
+              name="ScanQR" 
+              component={ScanQRScreen}
               options={{ 
                 headerShown: true,
-                title: 'Login Web con QR'
+                title: 'Escanear QR Web',
+                headerStyle: {
+                  backgroundColor: '#000',
+                },
+                headerTintColor: '#fff',
               }}
             />
           </>

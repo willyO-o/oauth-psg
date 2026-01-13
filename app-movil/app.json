@@ -25,6 +25,9 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "scheme": "appmovil"
+    "scheme": "appmovil",
+    "plugins": [
+      "expo-barcode-scanner"
+    ]
   }
 }

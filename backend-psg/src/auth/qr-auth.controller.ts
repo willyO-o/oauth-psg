@@ -7,6 +7,8 @@ import {
   Request,
   HttpStatus,
   HttpException,
+  Headers,
+  Body,
 } from '@nestjs/common';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { QrAuthService } from './qr-auth.service';
@@ -20,9 +22,9 @@ export class QrAuthController {
   ) {}
 
   @Post('generate')
-  @UseGuards(JwtAuthGuard)
-  async generateQR(@Request() req) {
-    const result = await this.qrAuthService.generateQRCode(req.user);
+  async generateQR() {
+    // Generar QR sin usuario, la web aún no está autenticada
+    const result = await this.qrAuthService.generateQRCode(null);
     return result;
   }
 
@@ -60,8 +62,11 @@ export class QrAuthController {
 
   @Post('confirm/:qrId')
   @UseGuards(JwtAuthGuard)
-  async confirmQR(@Param('qrId') qrId: string, @Request() req) {
-    const result = await this.qrAuthService.confirmQRLogin(qrId, req.user);
+  async confirmQR(@Param('qrId') qrId: string, @Request() req, @Headers('authorization') authHeader: string) {
+    // Extraer el access token del header
+    const mobileAccessToken = authHeader?.replace('Bearer ', '');
+    
+    const result = await this.qrAuthService.confirmQRLogin(qrId, req.user, mobileAccessToken);
 
     if (!result.success) {
       throw new HttpException(
@@ -70,10 +75,19 @@ export class QrAuthController {
       );
     }
 
-    // Notificar al móvil y a la web que el QR fue confirmado
-    this.qrAuthGateway.notifyQRConfirmed(qrId, result.token);
+    // Notificar al móvil y a la web que el QR fue confirmado con authCode
+    this.qrAuthGateway.notifyQRConfirmed(qrId, { 
+      authCode: result.authCode,
+      username: result.username, 
+      email: result.email 
+    });
 
-    return { success: true, token: result.token };
+    return { 
+      success: true,
+      authCode: result.authCode, 
+      username: result.username, 
+      email: result.email 
+    };
   }
 
   @Post('reject/:qrId')
@@ -93,4 +107,28 @@ export class QrAuthController {
 
     return { success: true, message: 'Login QR rechazado' };
   }
-}
+  @Post('exchange')
+  async exchangeAuthCode(@Body('authCode') authCode: string) {
+    if (!authCode) {
+      throw new HttpException(
+        'authCode es requerido',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const result = await this.qrAuthService.exchangeAuthCode(authCode);
+
+    if (!result.success) {
+      throw new HttpException(
+        'Código de autorización inválido o expirado',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
+    return {
+      success: true,
+      accessToken: result.accessToken,
+      username: result.username,
+      email: result.email,
+    };
+  }}

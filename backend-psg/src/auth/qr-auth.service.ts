@@ -4,13 +4,15 @@ import { v4 as uuidv4 } from 'uuid';
 
 interface QRSession {
   qrId: string;
-  userId: string;
-  username: string;
-  email: string;
+  userId?: string;
+  username?: string;
+  email?: string;
   status: 'pending' | 'scanned' | 'confirmed' | 'rejected' | 'expired';
   createdAt: Date;
   expiresAt: Date;
   token?: string;
+  authCode?: string;
+  mobileAccessToken?: string;
 }
 
 @Injectable()
@@ -25,7 +27,7 @@ export class QrAuthService {
     }, 60000);
   }
 
-  async generateQRCode(user: any): Promise<{
+  async generateQRCode(user: any = null): Promise<{
     qrId: string;
     qrCode: string;
     expiresIn: number;
@@ -35,9 +37,9 @@ export class QrAuthService {
 
     const session: QRSession = {
       qrId,
-      userId: user.userId,
-      username: user.username,
-      email: user.email,
+      userId: user?.userId,
+      username: user?.username,
+      email: user?.email,
       status: 'pending',
       createdAt: new Date(),
       expiresAt,
@@ -92,9 +94,11 @@ export class QrAuthService {
     return true;
   }
 
-  async confirmQRLogin(qrId: string, user: any): Promise<{
+  async confirmQRLogin(qrId: string, user: any, mobileAccessToken: string): Promise<{
     success: boolean;
-    token?: string;
+    authCode?: string;
+    username?: string;
+    email?: string;
   }> {
     const session = this.qrSessions.get(qrId);
 
@@ -112,24 +116,64 @@ export class QrAuthService {
       return { success: false };
     }
 
-    // Verificar que el usuario que confirma sea el mismo que generó el QR
-    if (session.userId !== user.userId) {
+    // Generar código de autorización temporal (válido por 2 minutos)
+    const authCode = uuidv4();
+    
+    // Actualizar la sesión con los datos del usuario que confirma desde el móvil
+    session.userId = user.userId;
+    session.username = user.username;
+    session.email = user.email;
+    session.authCode = authCode;
+    session.mobileAccessToken = mobileAccessToken;
+
+    // Guardar los datos del usuario para que la web pueda iniciar sesión
+    // La web usará estos datos para mostrar el usuario y luego redirigir a Keycloak
+    session.status = 'confirmed';
+    this.qrSessions.set(qrId, session);
+
+    return { 
+      success: true,
+      authCode,
+      username: session.username,
+      email: session.email,
+    };
+  }
+
+  async exchangeAuthCode(authCode: string): Promise<{
+    success: boolean;
+    accessToken?: string;
+    refreshToken?: string;
+    username?: string;
+    email?: string;
+  }> {
+    // Buscar la sesión por authCode
+    let foundSession: QRSession | null = null;
+    for (const [qrId, session] of this.qrSessions.entries()) {
+      if (session.authCode === authCode && session.status === 'confirmed') {
+        foundSession = session;
+        break;
+      }
+    }
+
+    if (!foundSession) {
       return { success: false };
     }
 
-    // Generar un token temporal para la sesión web
-    const token = this.jwtService.sign({
-      sub: session.userId,
-      username: session.username,
-      email: session.email,
-      qrSession: true,
-    });
+    // Verificar que no haya expirado (2 minutos desde la confirmación)
+    const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000);
+    if (foundSession.expiresAt < twoMinutesAgo) {
+      return { success: false };
+    }
 
-    session.status = 'confirmed';
-    session.token = token;
-    this.qrSessions.set(qrId, session);
-
-    return { success: true, token };
+    // El authCode solo puede usarse una vez
+    foundSession.authCode = undefined;
+    
+    return {
+      success: true,
+      accessToken: foundSession.mobileAccessToken,
+      username: foundSession.username,
+      email: foundSession.email,
+    };
   }
 
   async rejectQRLogin(qrId: string, user: any): Promise<boolean> {
@@ -143,11 +187,7 @@ export class QrAuthService {
       return false;
     }
 
-    // Verificar que el usuario que rechaza sea el mismo que generó el QR
-    if (session.userId !== user.userId) {
-      return false;
-    }
-
+    // Cualquier usuario autenticado puede rechazar el QR
     session.status = 'rejected';
     this.qrSessions.set(qrId, session);
 

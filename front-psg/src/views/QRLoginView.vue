@@ -85,6 +85,7 @@ import { useRouter } from 'vue-router'
 import QRCode from 'qrcode'
 import { io } from 'socket.io-client'
 import axiosInstance from '../services/axiosInstance'
+import keycloak from '../services/keycloakService'
 
 export default {
   name: 'QRLoginView',
@@ -108,18 +109,30 @@ export default {
       try {
         status.value = 'loading'
         
-        // Solicitar código QR al backend
-        const response = await axiosInstance.get('/auth/qr/generate')
+        // Solicitar código QR al backend (sin autenticación)
+        const apiUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api'
+        const response = await fetch(`${apiUrl}/auth/qr/generate`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        })
         
-        if (response.data && response.data.qrId) {
-          qrId.value = response.data.qrId
-          expirationTime.value = response.data.expiresIn || 300
+        if (!response.ok) {
+          throw new Error('Error al generar QR')
+        }
+        
+        const data = await response.json()
+        
+        if (data && data.qrId) {
+          qrId.value = data.qrId
+          expirationTime.value = data.expiresIn || 300
           remainingTime.value = expirationTime.value
           
           // Generar código QR visual
           const qrData = JSON.stringify({
-            qrId: response.data.qrId,
-            url: `${window.location.origin}/qr-login/${response.data.qrId}`
+            qrId: data.qrId,
+            timestamp: Date.now()
           })
           
           qrCodeSVG.value = await QRCode.toString(qrData, {
@@ -133,9 +146,6 @@ export default {
           })
           
           status.value = 'waiting'
-          
-          // Notificar al backend que la web está lista
-          await axiosInstance.post(`/auth/qr/scan/${qrId.value}`)
           
           // Conectar al WebSocket
           connectWebSocket()
@@ -164,16 +174,39 @@ export default {
       })
       
       socket.value.on('qr-confirmed', async (data) => {
-        console.log('QR confirmado', data)
-        if (data.token) {
-          // Guardar token en localStorage o manejarlo según tu lógica
-          localStorage.setItem('qr-session-token', data.token)
-          status.value = 'success'
-          
-          // Redirigir al dashboard después de 2 segundos
+        console.log('QR confirmado con authCode:', data)
+        status.value = 'success'
+        
+        try {
+          // Intercambiar authCode por tokens
+          const response = await fetch('http://192.168.1.5:3000/api/auth/qr/exchange', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ authCode: data.authCode }),
+          })
+
+          if (!response.ok) {
+            throw new Error('Error al intercambiar authCode')
+          }
+
+          const result = await response.json()
+          console.log('Tokens obtenidos:', result)
+
+          // Guardar el token en localStorage para que Keycloak lo use
+          localStorage.setItem('kc-token', result.accessToken)
+          localStorage.setItem('kc-username', result.username)
+          localStorage.setItem('kc-email', result.email)
+
+          // Redirigir al dashboard (Keycloak se inicializará con el token)
           setTimeout(() => {
-            router.push('/dashboard')
-          }, 2000)
+            window.location.href = '/dashboard'
+          }, 1000)
+        } catch (error) {
+          console.error('Error al procesar authCode:', error)
+          errorMessage.value = 'Error al completar el inicio de sesión'
+          status.value = 'error'
         }
       })
       

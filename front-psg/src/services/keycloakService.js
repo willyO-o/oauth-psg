@@ -11,13 +11,22 @@ let popupLoginPromise = null
 let popupWindow = null
 
 export const initKeycloak = (onAppReady) => {
-    keycloak.init({
-        // onLoad: 'login-required', //bloquea la app hasta loguearse
-        onLoad: 'check-sso', //no bloquea la app, pero si no esta logueado no deja acceder a rutas protegidas
-        // silentCheckSsoRedirectUri: window.location.origin + '/silent-check-sso.html',
-        // silentCheckSsoRedirectUri: window.location.origin + '/dashboard',
+    // Verificar si hay un token de QR login en localStorage
+    const qrToken = localStorage.getItem('kc-token')
+    
+    const initConfig = {
+        onLoad: 'check-sso',
         checkLoginIframe: false,
-    }).then((auth) => {
+    }
+
+    // Si hay un token de QR, inicializar con ese token
+    if (qrToken) {
+        initConfig.token = qrToken
+        // Limpiar el token temporal
+        localStorage.removeItem('kc-token')
+    }
+
+    keycloak.init(initConfig).then((auth) => {
         if (auth) {
             console.log('Authenticated')
         } else {

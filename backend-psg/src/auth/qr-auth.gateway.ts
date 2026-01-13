@@ -72,13 +72,13 @@ export class QrAuthGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
-  notifyQRConfirmed(qrId: string, token?: string) {
+  notifyQRConfirmed(qrId: string, userData?: { authCode?: string; username?: string; email?: string }) {
     const clients = this.qrSubscriptions.get(qrId);
     if (clients) {
       clients.forEach((clientId) => {
-        this.server.to(clientId).emit('qr-confirmed', { qrId, token });
+        this.server.to(clientId).emit('qr-confirmed', { qrId, ...userData });
       });
-      console.log(`✅ Notificado QR confirmado: ${qrId} a ${clients.size} clientes`);
+      console.log(`✅ Notificado QR confirmado: ${qrId} a ${clients.size} clientes con authCode:`, userData?.authCode);
     }
   }
 

@@ -31,12 +31,14 @@ export const AuthProvider = ({ children }) => {
 
   console.log('📍 Redirect URI configurada:', redirectUri);
 
-  // Configurar el request de autenticación
+  // Configurar el request de autenticación con PKCE
   const [request, response, promptAsync] = AuthSession.useAuthRequest(
     {
       clientId: keycloakConfig.clientId,
       scopes: keycloakConfig.scopes,
       redirectUri: redirectUri,
+      usePKCE: true, // Habilitar PKCE para seguridad
+      responseType: AuthSession.ResponseType.Code,
     },
     discovery
   );
@@ -102,11 +104,22 @@ export const AuthProvider = ({ children }) => {
   const exchangeCodeForToken = async (code) => {
     try {
       console.log('🔄 Intercambiando código por token...');
+      
+      // Verificar que request existe y tiene codeVerifier
+      if (!request || !request.codeVerifier) {
+        console.error('❌ Code verifier no disponible');
+        setIsLoading(false);
+        return;
+      }
+
       const tokenResponse = await AuthSession.exchangeCodeAsync(
         {
           clientId: keycloakConfig.clientId,
           code,
           redirectUri: redirectUri,
+          extraParams: {
+            code_verifier: request.codeVerifier,
+          },
         },
         discovery
       );
@@ -139,18 +152,17 @@ export const AuthProvider = ({ children }) => {
       throw error;
     }
   };
-console.log('🔐 Iniciando proceso de login...');
+
+  const login = () => {
+    try {
+      console.log('🔐 Iniciando proceso de login...');
       setIsLoading(true);
-      await promptAsync();
-      // No ponemos setIsLoading(false) aquí porque el useEffect lo manejará
+      promptAsync();
       return true;
     } catch (error) {
       console.error('❌ Error en login:', error);
       setIsLoading(false);
-      return falser en login:', error);
       return false;
-    } finally {
-      setIsLoading(false);
     }
   };
 

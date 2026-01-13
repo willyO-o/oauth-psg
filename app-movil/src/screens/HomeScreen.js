@@ -18,7 +18,7 @@ export default function HomeScreen({ navigation }) {
   };
 
   const handleQRWebLogin = () => {
-    navigation.navigate('QRWebLogin');
+    navigation.navigate('ScanQR');
   };
 
   return (
@@ -46,12 +46,12 @@ export default function HomeScreen({ navigation }) {
             onPress={handleQRWebLogin}
           >
             <View style={styles.actionIconContainer}>
-              <Text style={styles.actionIcon}>📱</Text>
+              <Text style={styles.actionIcon}>�</Text>
             </View>
             <View style={styles.actionInfo}>
-              <Text style={styles.actionTitle}>Login Web con QR</Text>
+              <Text style={styles.actionTitle}>Escanear QR para Web</Text>
               <Text style={styles.actionDescription}>
-                Inicia sesión en aplicaciones web escaneando un código QR
+                Escanea el código QR de la web para iniciar sesión automáticamente
               </Text>
             </View>
             <Text style={styles.actionArrow}>›</Text>
