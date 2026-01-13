@@ -43,8 +43,13 @@ export class QrAuthController {
     };
   }
 
+  // Este endpoint NO requiere autenticación - lo llama la app móvil al escanear
   @Post('scan/:qrId')
-  async scanQR(@Param('qrId') qrId: string) {
+  @UseGuards(JwtAuthGuard)
+  async scanQR(@Param('qrId') qrId: string, @Request() req) {
+    console.log('📱 App móvil escaneando QR:', qrId);
+    console.log('👤 Usuario autenticado:', req.user?.username);
+    
     const success = await this.qrAuthService.markAsScanned(qrId);
 
     if (!success) {
@@ -54,17 +59,28 @@ export class QrAuthController {
       );
     }
 
-    // Notificar al móvil que el QR fue escaneado
+    // Notificar a la web que el QR fue escaneado
     this.qrAuthGateway.notifyQRScanned(qrId);
 
     return { success: true, message: 'QR escaneado correctamente' };
   }
 
+  // Este endpoint SÍ requiere autenticación - lo llama la app móvil con token válido
   @Post('confirm/:qrId')
   @UseGuards(JwtAuthGuard)
   async confirmQR(@Param('qrId') qrId: string, @Request() req, @Headers('authorization') authHeader: string) {
+    console.log('✅ App móvil confirmando QR:', qrId);
+    console.log('👤 Usuario confirmando:', req.user?.username);
+    
     // Extraer el access token del header
     const mobileAccessToken = authHeader?.replace('Bearer ', '');
+    
+    if (!mobileAccessToken) {
+      throw new HttpException(
+        'Token de acceso no proporcionado',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
     
     const result = await this.qrAuthService.confirmQRLogin(qrId, req.user, mobileAccessToken);
 
@@ -75,12 +91,14 @@ export class QrAuthController {
       );
     }
 
-    // Notificar al móvil y a la web que el QR fue confirmado con authCode
+    // Notificar a la web que el QR fue confirmado con authCode
     this.qrAuthGateway.notifyQRConfirmed(qrId, { 
       authCode: result.authCode,
       username: result.username, 
       email: result.email 
     });
+
+    console.log('✅ Login QR confirmado exitosamente para:', result.username);
 
     return { 
       success: true,

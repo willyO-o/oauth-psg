@@ -30,16 +30,32 @@ export default function ScanQRScreen({ navigation }) {
       console.log('📷 QR escaneado:', data);
       
       // Extraer el qrId del QR escaneado
-      // El QR contiene: {"qrId":"uuid-here","timestamp":1234567890}
-      const qrData = JSON.parse(data);
-      const qrId = qrData.qrId;
-
-      if (!qrId) {
-        throw new Error('QR inválido');
+      // El QR puede contener: {"qrId":"uuid-here","url":"..."} o solo el qrId
+      let qrId;
+      try {
+        const qrData = JSON.parse(data);
+        qrId = qrData.qrId;
+      } catch {
+        // Si no es JSON, asumir que es el qrId directamente
+        qrId = data;
       }
 
-      // 1. Marcar como escaneado
+      if (!qrId) {
+        throw new Error('QR inválido: no contiene qrId');
+      }
+
+      console.log('🔑 QR ID extraído:', qrId);
+
+      // Obtener el token de acceso
       const token = await getAccessToken();
+      
+      if (!token) {
+        throw new Error('No se pudo obtener el token de acceso');
+      }
+
+      console.log('✅ Token obtenido, marcando QR como escaneado...');
+
+      // 1. Marcar como escaneado (este endpoint SÍ requiere autenticación)
       await axios.post(
         `${backendConfig.baseURL}/api/auth/qr/scan/${qrId}`,
         {},
@@ -50,6 +66,8 @@ export default function ScanQRScreen({ navigation }) {
         }
       );
 
+      console.log('✅ QR marcado como escaneado');
+
       // 2. Mostrar confirmación al usuario
       Alert.alert(
         '🔐 Iniciar sesión en web',
@@ -59,6 +77,7 @@ export default function ScanQRScreen({ navigation }) {
             text: 'Cancelar',
             onPress: async () => {
               try {
+                console.log('❌ Usuario rechazó el inicio de sesión');
                 await axios.post(
                   `${backendConfig.baseURL}/api/auth/qr/reject/${qrId}`,
                   {},
@@ -68,8 +87,9 @@ export default function ScanQRScreen({ navigation }) {
                     },
                   }
                 );
+                console.log('✅ Login QR rechazado correctamente');
               } catch (error) {
-                console.error('Error al rechazar:', error);
+                console.error('❌ Error al rechazar:', error.response?.data || error.message);
               }
               setScanned(false);
               setIsProcessing(false);
@@ -80,8 +100,11 @@ export default function ScanQRScreen({ navigation }) {
             text: 'Confirmar',
             onPress: async () => {
               try {
+                console.log('✅ Usuario confirmó el inicio de sesión');
+                console.log('🔑 Enviando token al backend...');
+                
                 // 3. Confirmar el login
-                await axios.post(
+                const response = await axios.post(
                   `${backendConfig.baseURL}/api/auth/qr/confirm/${qrId}`,
                   {},
                   {
@@ -90,6 +113,8 @@ export default function ScanQRScreen({ navigation }) {
                     },
                   }
                 );
+
+                console.log('✅ Login QR confirmado:', response.data);
 
                 Alert.alert(
                   '✅ Sesión iniciada',
@@ -106,8 +131,18 @@ export default function ScanQRScreen({ navigation }) {
                   ]
                 );
               } catch (error) {
-                console.error('Error al confirmar:', error);
-                Alert.alert('Error', 'No se pudo confirmar el inicio de sesión');
+                console.error('❌ Error al confirmar:', error);
+                console.error('Error response:', error.response?.data);
+                console.error('Error status:', error.response?.status);
+                
+                let errorMessage = 'No se pudo confirmar el inicio de sesión';
+                if (error.response?.status === 401) {
+                  errorMessage = 'Error de autenticación. Por favor, inicia sesión nuevamente.';
+                } else if (error.response?.data?.message) {
+                  errorMessage = error.response.data.message;
+                }
+                
+                Alert.alert('Error', errorMessage);
                 setScanned(false);
                 setIsProcessing(false);
               }
@@ -116,10 +151,19 @@ export default function ScanQRScreen({ navigation }) {
         ]
       );
     } catch (error) {
-      console.error('Error al procesar QR:', error);
+      console.error('❌ Error al procesar QR:', error);
+      console.error('Error details:', error.response?.data || error.message);
+      
+      let errorMessage = 'QR inválido o expirado. Por favor, intenta de nuevo.';
+      if (error.response?.status === 401) {
+        errorMessage = 'Error de autenticación. Por favor, inicia sesión nuevamente en la app.';
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+      
       Alert.alert(
         'Error',
-        'QR inválido o expirado. Por favor, intenta de nuevo.',
+        errorMessage,
         [
           {
             text: 'OK',

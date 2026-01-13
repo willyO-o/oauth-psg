@@ -53,6 +53,12 @@ export class QrAuthService {
       url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/qr-login/${qrId}`,
     });
 
+    console.log('📱 QR generado:', {
+      qrId,
+      expiresAt: expiresAt.toISOString(),
+      totalSessions: this.qrSessions.size,
+    });
+
     return {
       qrId,
       qrCode,
@@ -79,11 +85,24 @@ export class QrAuthService {
   async markAsScanned(qrId: string): Promise<boolean> {
     const session = this.qrSessions.get(qrId);
 
-    if (!session || session.status !== 'pending') {
+    if (!session) {
+      console.error('❌ QR no encontrado:', qrId);
+      return false;
+    }
+
+    if (session.status !== 'pending') {
+      console.error('❌ QR no está en estado pending:', {
+        qrId,
+        status: session.status,
+      });
       return false;
     }
 
     if (new Date() > session.expiresAt) {
+      console.error('❌ QR expirado:', {
+        qrId,
+        expiresAt: session.expiresAt,
+      });
       session.status = 'expired';
       this.qrSessions.set(qrId, session);
       return false;
@@ -91,6 +110,7 @@ export class QrAuthService {
 
     session.status = 'scanned';
     this.qrSessions.set(qrId, session);
+    console.log('✅ QR marcado como escaneado:', qrId);
     return true;
   }
 
@@ -103,16 +123,30 @@ export class QrAuthService {
     const session = this.qrSessions.get(qrId);
 
     if (!session) {
+      console.error('❌ QR no encontrado al confirmar:', qrId);
       return { success: false };
     }
 
     if (session.status !== 'scanned' && session.status !== 'pending') {
+      console.error('❌ QR no está en estado correcto para confirmar:', {
+        qrId,
+        status: session.status,
+      });
       return { success: false };
     }
 
     if (new Date() > session.expiresAt) {
+      console.error('❌ QR expirado al confirmar:', {
+        qrId,
+        expiresAt: session.expiresAt,
+      });
       session.status = 'expired';
       this.qrSessions.set(qrId, session);
+      return { success: false };
+    }
+
+    if (!mobileAccessToken) {
+      console.error('❌ Token de acceso no proporcionado');
       return { success: false };
     }
 
@@ -130,6 +164,12 @@ export class QrAuthService {
     // La web usará estos datos para mostrar el usuario y luego redirigir a Keycloak
     session.status = 'confirmed';
     this.qrSessions.set(qrId, session);
+
+    console.log('✅ Login QR confirmado:', {
+      qrId,
+      username: session.username,
+      authCode,
+    });
 
     return { 
       success: true,

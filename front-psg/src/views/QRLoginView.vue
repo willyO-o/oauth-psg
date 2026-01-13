@@ -161,7 +161,9 @@ export default {
     }
 
     const connectWebSocket = () => {
-      socket.value = io('http://localhost:3000')
+      const wsUrl = import.meta.env.VITE_WS_URL || 'http://localhost:3000'
+      console.log('🔌 Conectando WebSocket a:', wsUrl)
+      socket.value = io(wsUrl)
       
       socket.value.on('connect', () => {
         console.log('Conectado al WebSocket')
@@ -179,7 +181,8 @@ export default {
         
         try {
           // Intercambiar authCode por tokens
-          const response = await fetch('http://192.168.1.5:3000/api/auth/qr/exchange', {
+          const apiUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api'
+          const response = await fetch(`${apiUrl}/auth/qr/exchange`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
